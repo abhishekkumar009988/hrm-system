@@ -39,3 +39,8 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# HRM System specific - sensitive/excluded files
+/database/hrm_system_backup.sql
+/start
+/stop
