@@ -37,7 +37,7 @@ export function Breadcrumbs({ trail, onSelect, className }: BreadcrumbsProps) {
           <div key={crumb.id} className="flex items-center gap-1.5">
             <ChevronRight className="size-3.5 text-muted-foreground/60" />
             {isLast ? (
-              <span className="rounded-md bg-primary/10 px-2 py-0.5 font-semibold text-primary">
+              <span className="rounded-md border border-primary/15 bg-secondary px-2 py-0.5 font-semibold text-secondary-foreground">
                 {crumb.label}
               </span>
             ) : (

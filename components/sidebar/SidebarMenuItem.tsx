@@ -80,19 +80,16 @@ export function SidebarMenuItem({
           className={cn(
             "group relative flex w-full items-center justify-center rounded-xl p-2.5 text-sm font-medium transition-all duration-150 cursor-pointer",
             isHighlighted
-              ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-xs"
-              : "text-sidebar-foreground/80 hover:bg-muted/70 hover:text-foreground"
+              ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm"
+              : "text-sidebar-foreground/80 hover:bg-accent hover:text-foreground"
           )}
         >
-          {isHighlighted && (
-            <span className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-primary" />
-          )}
           {Icon && (
             <Icon
               className={cn(
                 "size-[19px] shrink-0 transition-transform duration-150 group-hover:scale-105",
                 isHighlighted
-                  ? "text-primary"
+                  ? "text-sidebar-accent-foreground"
                   : "text-muted-foreground group-hover:text-foreground"
               )}
             />
@@ -158,25 +155,21 @@ export function SidebarMenuItem({
           level === 1 && "px-2.5 py-2 text-[13px] font-medium",
           level >= 2 && "px-2.5 py-1.5 text-[12.5px] font-medium",
           isSelected
-            ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold shadow-[inset_0_0_0_1px_color-mix(in_oklab,var(--primary)_22%,transparent)]"
+            ? "bg-sidebar-accent text-sidebar-accent-foreground font-semibold shadow-sm"
             : isAncestorActive
-              ? "bg-sidebar-accent/45 text-foreground font-medium"
-              : "text-sidebar-foreground hover:bg-muted/75 hover:text-foreground"
+              ? "bg-secondary text-secondary-foreground font-medium"
+              : "text-sidebar-foreground hover:bg-accent hover:text-foreground"
         )}
       >
-        {isSelected && level === 0 && (
-          <span className="absolute left-0 top-1/2 h-5 w-1 -translate-y-1/2 rounded-r-full bg-primary" />
-        )}
-
         {Icon ? (
           <Icon
             className={cn(
               "shrink-0 transition-colors duration-150",
               level === 0 ? "size-[18px]" : "size-[15px]",
               isSelected
-                ? "text-primary"
+                ? "text-sidebar-accent-foreground"
                 : isAncestorActive
-                  ? "text-primary/85"
+                  ? "text-primary"
                   : "text-muted-foreground group-hover:text-foreground"
             )}
           />
@@ -185,7 +178,7 @@ export function SidebarMenuItem({
             className={cn(
               "size-1.5 shrink-0 rounded-full transition-colors",
               isSelected
-                ? "bg-primary"
+                ? "bg-sidebar-accent-foreground"
                 : "bg-muted-foreground/50 group-hover:bg-foreground"
             )}
           />
@@ -194,7 +187,14 @@ export function SidebarMenuItem({
         <span className="flex-1 truncate">{item.label}</span>
 
         {item.badge && (
-          <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+          <span
+            className={cn(
+              "rounded-md px-1.5 py-0.5 text-[10px] font-semibold",
+              isSelected
+                ? "bg-white/20 text-white"
+                : "bg-secondary text-secondary-foreground"
+            )}
+          >
             {item.badge}
           </span>
         )}
@@ -202,9 +202,13 @@ export function SidebarMenuItem({
         {hasChildren && (
           <ChevronDown
             className={cn(
-              "size-3.5 shrink-0 text-muted-foreground transition-transform duration-200",
-              isExpanded ? "rotate-0 text-foreground" : "-rotate-90",
-              isHighlighted && "text-primary"
+              "size-3.5 shrink-0 transition-transform duration-200",
+              isExpanded ? "rotate-0" : "-rotate-90",
+              isSelected
+                ? "text-sidebar-accent-foreground"
+                : isHighlighted
+                  ? "text-primary"
+                  : "text-muted-foreground"
             )}
           />
         )}

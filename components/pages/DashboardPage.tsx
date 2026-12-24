@@ -183,18 +183,20 @@ export function DashboardPage({ item, trail, onNavigate }: DomainPageProps) {
               onClick={() => onNavigate(card.target)}
               className="group rounded-2xl border border-border bg-card p-5 text-left shadow-xs transition-all hover:border-primary/40 hover:shadow-sm cursor-pointer"
             >
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                  {card.label}
-                </span>
-                <div className="flex size-9 items-center justify-center rounded-xl border border-border bg-muted/50 text-primary group-hover:bg-primary/10">
-                  <CardIcon className="size-4" />
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                    {card.label}
+                  </span>
+                  <div className="mt-2 font-sans text-3xl font-bold tracking-tight tabular-nums text-foreground">
+                    {loading ? "—" : card.value}
+                  </div>
+                  <div className="mt-1 text-xs text-muted-foreground">{card.sub}</div>
+                </div>
+                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl border border-primary/18 bg-secondary/75 text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
+                  <CardIcon className="size-4.5" />
                 </div>
               </div>
-              <div className="mt-3 text-3xl font-bold tracking-tight text-foreground">
-                {loading ? "—" : card.value}
-              </div>
-              <div className="mt-1 text-xs text-muted-foreground">{card.sub}</div>
             </button>
           );
         })}
@@ -208,12 +210,16 @@ export function DashboardPage({ item, trail, onNavigate }: DomainPageProps) {
           </CardHeader>
           <CardContent className="h-64">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={data?.departmentBreakdown ?? []}>
-                <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                <XAxis dataKey="name" tick={{ fontSize: 11 }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
+              <BarChart
+                data={data?.departmentBreakdown ?? []}
+                layout="vertical"
+                margin={{ left: 8, right: 16 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" opacity={0.18} horizontal={false} />
+                <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11 }} />
+                <YAxis type="category" dataKey="name" width={110} tick={{ fontSize: 11 }} />
                 <Tooltip />
-                <Bar dataKey="count" fill="#5b5ce6" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="count" fill="var(--chart-1)" radius={[0, 6, 6, 0]} barSize={22} />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
@@ -231,7 +237,7 @@ export function DashboardPage({ item, trail, onNavigate }: DomainPageProps) {
                 <XAxis dataKey="status" tick={{ fontSize: 11 }} />
                 <YAxis allowDecimals={false} tick={{ fontSize: 11 }} />
                 <Tooltip />
-                <Bar dataKey="count" fill="#10b981" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="count" fill="var(--chart-2)" radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
