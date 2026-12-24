@@ -4,12 +4,14 @@ import * as React from "react";
 import {
   Bell,
   Check,
+  Database,
   Globe,
   Maximize2,
   Minimize2,
   Moon,
   Sun,
 } from "lucide-react";
+import { cn } from "cn";
 
 import { useTheme } from "@/components/common/ThemeProvider";
 import {
@@ -61,6 +63,24 @@ export function HeaderActions({ onNavigate }: HeaderActionsProps) {
   const { theme, toggleTheme } = useTheme();
   const [selectedLang, setSelectedLang] = React.useState("EN");
   const [isFullscreen, setIsFullscreen] = React.useState(false);
+  const [dbStatus, setDbStatus] = React.useState<"checking" | "connected" | "offline">("checking");
+
+  React.useEffect(() => {
+    let active = true;
+    const check = async () => {
+      try {
+        const res = await fetch("/api/health", { cache: "no-store" });
+        if (!active) return;
+        setDbStatus(res.ok ? "connected" : "offline");
+      } catch {
+        if (active) setDbStatus("offline");
+      }
+    };
+    void check();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   React.useEffect(() => {
     const onFullscreenChange = () => {
@@ -85,6 +105,30 @@ export function HeaderActions({ onNavigate }: HeaderActionsProps) {
 
   return (
     <div className="flex items-center gap-1.5">
+      {/* Live MySQL Status Pill */}
+      <button
+        type="button"
+        onClick={() => onNavigate("admin-system-settings")}
+        title="View MySQL & Workbench connection settings"
+        className={cn(
+          "hidden h-8 items-center gap-1.5 rounded-full border px-2.5 text-xs font-medium transition-colors sm:inline-flex cursor-pointer",
+          dbStatus === "connected"
+            ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/15 dark:text-emerald-300"
+            : dbStatus === "offline"
+              ? "border-destructive/30 bg-destructive/10 text-destructive hover:bg-destructive/15"
+              : "border-border/70 bg-muted/50 text-muted-foreground hover:bg-accent"
+        )}
+      >
+        <Database className="size-3.5" />
+        <span>
+          {dbStatus === "connected"
+            ? "MySQL Connected"
+            : dbStatus === "offline"
+              ? "MySQL Offline"
+              : "Checking DB..."}
+        </span>
+      </button>
+
       {/* Language Selector */}
       <DropdownMenu>
         <DropdownMenuTrigger
