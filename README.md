@@ -1,77 +1,75 @@
 # NexaHR · HRM Portal
 
-NexaHR brings employee records, attendance, leave requests and payroll into one web application. The dashboard shows department headcounts, attendance by status, pending leave requests and the latest payroll total.
+NexaHR brings employee records, leave, attendance and payroll into one Next.js application. Its React dashboard shows attendance over the last 30 days and counts employees by department, including departments that have no staff.
 
-**Built with** Next.js, React, TypeScript, MySQL, mysql2, Zod and Recharts.
+**Stack** · TypeScript, Next.js, React, MySQL 8, mysql2, Zod and Recharts
 
-## Key workflows
+## What happens when two people correct the same record?
 
-| Workflow | Implementation | Source |
-| --- | --- | --- |
-| Correct attendance | A unique key on employee ID and work date keeps one daily record. Saving a correction updates that row and logs the change. | [Attendance API](app/api/attendance/route.ts) · [Schema](database/schema.sql) |
-| Generate payroll | One MySQL transaction saves a draft payroll run and all its payslips. A failed payslip insert rolls back the run. | [Payroll API](app/api/payroll/route.ts) |
-| Review headcount | A SQL left join and `COUNT(e.id)` keep departments with zero employees visible. A separate query groups attendance by status over a 30-day window. | [Dashboard queries](app/api/dashboard/route.ts) · [Charts](components/pages/DashboardPage.tsx) |
-| Find employees | Search by name, email or employee code and filter by employment status. | [Employee API](app/api/employees/route.ts) |
-| Review leave | Record leave dates and track pending, approved and rejected requests. | [Leave API](app/api/leaves/route.ts) |
-
-## How a payroll run works
+The [attendance API](app/api/attendance/route.ts) uses the unique key on employee ID and work date in the [14-table schema](database/schema.sql). Repeated submissions update one row and return its existing ID. The [transaction helper](lib/audit.ts) writes the attendance change and its audit entry on the same MySQL connection. If the audit insert fails, the change rolls back.
 
 ```mermaid
 flowchart TD
-    A[Validate the pay period, date and deduction rate] --> B[Start a MySQL transaction]
-    B --> C[Load eligible employees]
-    C --> D{Any eligible employees?}
-    D -->|No| E[Roll back]
-    D -->|Yes| F[Insert the draft run and individual payslips]
-    F -->|Insert fails| E
-    F -->|All inserts succeed| G[Commit the run]
-    G --> H[Record an audit entry and create a notification]
+    A[Validate employee, date and status] --> B[Begin a MySQL transaction]
+    B --> C[Insert or update one daily record]
+    C --> D[Write audit entry using the same record ID]
+    C -->|Write fails| E[Roll back]
+    D -->|Audit fails| E
+    D -->|Both writes succeed| F[Commit and return the record ID]
 ```
 
-Employees who are active, on probation or on leave qualify for payroll. The API calculates each deduction from the base salary and rounds it to two decimal places. The [validation rules](lib/hrm-modules-validation.ts) accept rates from 0% to 50% and default to 5%.
+The [edit and delete routes](app/api/attendance/%5Bid%5D/route.ts) use the same transaction helper. The last committed correction determines the resulting status. The API does not promise that client request order will match commit order.
 
-## Run locally
+## Reproduce the attendance test
 
-Use Node.js 20.9 or later, npm and MySQL 8. Use a separate development instance with sample data. The [schema script](database/schema.sql) creates a database named `hrm_system`, defines 14 tables and inserts starter records.
+The [integration suite](tests/attendance.integration.mjs) starts the built application on a temporary port and creates a uniquely named database on a disposable local MySQL 8 server. It loads the sample schema and creates a temporary failure trigger. Use a test account with permissions to create and drop that test database, its tables and triggers. The suite drops its own database on exit.
 
-1. Clone the repository and install its dependencies.
+Use Node.js 20.9 or later and npm. Run these commands from the repository root in Bash. Set the three test variables for your local instance. The build needs network access for Google Fonts.
 
-   ```sh
-   git clone https://github.com/abhishekkumar009988/hrm-system.git
-   cd hrm-system
-   npm ci
-   ```
+```bash
+npm ci
+npm run lint
+npm run build
+export HRM_TEST_MYSQL_PORT=3306
+export HRM_TEST_MYSQL_USER=your_test_user
+read -rs -p 'Test database password ' HRM_TEST_MYSQL_PASSWORD
+export HRM_TEST_MYSQL_PASSWORD
+node tests/attendance.integration.mjs
+unset HRM_TEST_MYSQL_PASSWORD
+```
 
-2. Run `database/schema.sql` in MySQL Workbench or run the following command from the project root in Bash. Replace `setup_user` with a local account that can create the database and tables.
+The expected final line is `27 checks passed`. Three local runs on MySQL 8.4.13 produced the same results.
 
-   ```sh
-   mysql -u setup_user -p < database/schema.sql
-   ```
+| Case | Observed behavior |
+| --- | --- |
+| 12 simultaneous HTTP submissions for one employee and date | All returned the same ID. MySQL held one daily record and 12 audit entries. |
+| Forced audit failure | Inserts, corrections, edits and deletes rolled back. Deletion succeeded after recovery. |
+| Dashboard boundaries | Included today and the previous 29 days. Excluded tomorrow and the date 30 days ago. |
 
-3. Create `.env.local` in the project root. Replace the placeholders with credentials for a local account that can read and write the development database. Keep this file private. See the [connection settings](lib/db.ts).
+This test checks consistency under contention. It does not measure throughput or establish a production user limit.
 
-   ```dotenv
-   MYSQL_HOST=127.0.0.1
-   MYSQL_PORT=3306
-   MYSQL_DATABASE=hrm_system
-   MYSQL_USER=your_local_user
-   MYSQL_PASSWORD=your_local_password
-   ```
+## Explore the interface locally
 
-4. Start the development server.
+After installing dependencies, initialize a separate development database. The script creates `hrm_system` and inserts starter records. Run it on a development instance only.
 
-   ```sh
-   npm run dev
-   ```
+```bash
+mysql -u setup_user -p < database/schema.sql
+```
 
-5. Open [NexaHR](http://localhost:3000) and the [database health check](http://localhost:3000/api/health). Use the port printed in the terminal if it differs. A successful connection returns HTTP 200 with `connected` set to `true`. For HTTP 503, check the MySQL service, credentials and database name, then restart Next.js after any environment changes.
+Create an untracked `.env.local` in the repository root using the [connection settings](lib/db.ts).
 
-## Try it with the starter data
+```dotenv
+MYSQL_HOST=127.0.0.1
+MYSQL_PORT=3306
+MYSQL_DATABASE=hrm_system
+MYSQL_USER=your_local_user
+MYSQL_PASSWORD=your_local_password
+```
 
-- Create a department without employees. Check that the dashboard lists it with a headcount of zero.
-- Record attendance for employee `EMP-1001`, then correct the status for the same date. Check that only one row remains for that employee and day.
-- Create a draft payroll run for a new period. Compare each payslip's gross pay, deductions and net pay. Check that the gross amounts add up to the run total.
+Run `npm run dev` and open [the dashboard](http://localhost:3000) and [database health](http://localhost:3000/api/health). Use the port printed by Next.js. A successful health check reports `connected: true`. For HTTP 503, check the database name and credentials, then restart the app.
 
-## Development checks
+## Other workflows to try
 
-Run `npm run lint` to check the source and `npm run build` to compile the application. The build downloads Google Fonts. Run `npm start` after a successful build to preview the compiled app locally.
+- **Headcounts** · Create a department with no employees. The [dashboard query](app/api/dashboard/route.ts) uses a left join and `COUNT(e.id)` to display zero.
+- **Payroll** · Generate a draft for a new period. The [payroll API](app/api/payroll/route.ts) commits each run and all its payslips together. A failed payslip write rolls back the run. Payroll audit and notification calls happen after commit.
+- **Staff records** · [Find employees](app/api/employees/route.ts) by name, email or code and [review leave](app/api/leaves/route.ts) by status.
