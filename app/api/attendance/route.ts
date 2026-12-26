@@ -1,9 +1,9 @@
 import type { NextRequest } from "next/server";
 import { connection } from "next/server";
-import type { ResultSetHeader, RowDataPacket } from "mysql2/promise";
+import type { RowDataPacket } from "mysql2/promise";
 
-import { recordAuditLog } from "@/lib/audit";
-import { getPool, queryRows, type SqlParam } from "@/lib/db";
+import { executeWithAudit } from "@/lib/audit";
+import { queryRows, type SqlParam } from "@/lib/db";
 import { mapMysqlError } from "@/lib/db-errors";
 import {
   attendanceStatusValues,
@@ -90,11 +90,11 @@ export async function POST(request: NextRequest) {
 
   const input = parsed.data;
   try {
-    const pool = getPool();
-    const [result] = await pool.execute<ResultSetHeader>(
+    const result = await executeWithAudit(
       `INSERT INTO attendance_logs (employee_id, work_date, check_in, check_out, status, notes)
        VALUES (?, ?, ?, ?, ?, ?)
        ON DUPLICATE KEY UPDATE
+         id = LAST_INSERT_ID(id),
          check_in = VALUES(check_in),
          check_out = VALUES(check_out),
          status = VALUES(status),
@@ -106,14 +106,14 @@ export async function POST(request: NextRequest) {
         input.checkOut || null,
         input.status,
         input.notes || null,
-      ]
+      ],
+      (row) => ({
+        action: "upsert",
+        entityType: "attendance",
+        entityId: row.insertId || `${input.employeeId}:${input.workDate}`,
+        summary: `Marked attendance (${input.status}) for employee #${input.employeeId} on ${input.workDate}.`,
+      })
     );
-    await recordAuditLog({
-      action: "upsert",
-      entityType: "attendance",
-      entityId: result.insertId || `${input.employeeId}:${input.workDate}`,
-      summary: `Marked attendance (${input.status}) for employee #${input.employeeId} on ${input.workDate}.`,
-    });
     return Response.json({ ok: true, id: result.insertId }, { status: 201 });
   } catch (err) {
     return mapMysqlError(err);
