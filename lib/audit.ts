@@ -1,30 +1,57 @@
-import { getPool } from "@/lib/db";
+import type { Pool, ResultSetHeader } from "mysql2/promise";
+
+import { getPool, type SqlParam } from "@/lib/db";
 import type { NotificationSeverity } from "@/types/modules";
 
-export async function recordAuditLog(params: {
+interface AuditEntry {
   actorName?: string;
   action: string;
   entityType: string;
   entityId?: string | number | null;
   summary: string;
-}): Promise<void> {
+}
+
+async function insertAuditLog(db: Pick<Pool, "execute">, entry: AuditEntry) {
+  await db.execute(
+    `INSERT INTO audit_logs (actor_name, action, entity_type, entity_id, summary)
+     VALUES (?, ?, ?, ?, ?)`,
+    [
+      entry.actorName ?? "Admin",
+      entry.action,
+      entry.entityType,
+      entry.entityId == null ? null : String(entry.entityId),
+      entry.summary.slice(0, 255),
+    ]
+  );
+}
+
+export async function recordAuditLog(params: AuditEntry): Promise<void> {
   try {
-    const pool = getPool();
-    await pool.execute(
-      `INSERT INTO audit_logs (actor_name, action, entity_type, entity_id, summary)
-       VALUES (?, ?, ?, ?, ?)`,
-      [
-        params.actorName ?? "Admin",
-        params.action,
-        params.entityType,
-        params.entityId !== undefined && params.entityId !== null
-          ? String(params.entityId)
-          : null,
-        params.summary.slice(0, 255),
-      ]
-    );
+    await insertAuditLog(getPool(), params);
   } catch {
-    // Non-blocking audit logging should not fail primary business actions.
+    // Existing callers outside attendance use best-effort logging.
+  }
+}
+
+/** Save a mutation and its required audit entry together, without retrying writes. */
+export async function executeWithAudit(
+  sql: string,
+  params: SqlParam[],
+  describe: (result: ResultSetHeader) => AuditEntry | null
+): Promise<ResultSetHeader> {
+  const conn = await getPool().getConnection();
+  try {
+    await conn.beginTransaction();
+    const [result] = await conn.execute<ResultSetHeader>(sql, params);
+    const entry = describe(result);
+    if (entry) await insertAuditLog(conn, entry);
+    await conn.commit();
+    return result;
+  } catch (err) {
+    await conn.rollback();
+    throw err;
+  } finally {
+    conn.release();
   }
 }
 
