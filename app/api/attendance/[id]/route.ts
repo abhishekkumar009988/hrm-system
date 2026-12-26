@@ -1,8 +1,7 @@
 import type { NextRequest } from "next/server";
-import type { ResultSetHeader } from "mysql2/promise";
 
-import { recordAuditLog } from "@/lib/audit";
-import { getPool, type SqlParam } from "@/lib/db";
+import { executeWithAudit } from "@/lib/audit";
+import type { SqlParam } from "@/lib/db";
 import { mapMysqlError, parsePositiveInt } from "@/lib/db-errors";
 import { updateAttendanceSchema } from "@/lib/hrm-modules-validation";
 
@@ -53,10 +52,15 @@ export async function PATCH(
   params.push(id);
 
   try {
-    const pool = getPool();
-    const [result] = await pool.execute<ResultSetHeader>(
+    const result = await executeWithAudit(
       `UPDATE attendance_logs SET ${updates.join(", ")} WHERE id = ?`,
-      params
+      params,
+      (row) => row.affectedRows === 0 ? null : {
+        action: "update",
+        entityType: "attendance",
+        entityId: id,
+        summary: `Updated attendance record #${id} (${Object.keys(data).join(", ")}).`,
+      }
     );
     if (result.affectedRows === 0) {
       return Response.json({ error: "Attendance log not found." }, { status: 404 });
@@ -78,20 +82,19 @@ export async function DELETE(
   }
 
   try {
-    const pool = getPool();
-    const [result] = await pool.execute<ResultSetHeader>(
+    const result = await executeWithAudit(
       "DELETE FROM attendance_logs WHERE id = ?",
-      [id]
+      [id],
+      (row) => row.affectedRows === 0 ? null : {
+        action: "delete",
+        entityType: "attendance",
+        entityId: id,
+        summary: `Deleted attendance record #${id}.`,
+      }
     );
     if (result.affectedRows === 0) {
       return Response.json({ error: "Attendance log not found." }, { status: 404 });
     }
-    await recordAuditLog({
-      action: "delete",
-      entityType: "attendance",
-      entityId: id,
-      summary: `Deleted attendance record #${id}.`,
-    });
     return Response.json({ deletedId: id });
   } catch (err) {
     return mapMysqlError(err);
