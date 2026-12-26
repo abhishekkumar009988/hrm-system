@@ -55,7 +55,7 @@ export async function GET() {
         const [attRes] = await conn.execute<StatusBreakdownRow[]>(`
           SELECT status, COUNT(*) AS count
           FROM attendance_logs
-          WHERE work_date >= DATE_SUB(CURDATE(), INTERVAL 30 DAY)
+          WHERE work_date BETWEEN DATE_SUB(CURDATE(), INTERVAL 29 DAY) AND CURDATE()
           GROUP BY status
         `);
         const [leaveRes] = await conn.execute<StatusBreakdownRow[]>(`
