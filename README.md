@@ -1,93 +1,77 @@
-# hrm-system
+# NexaHR · HRM Portal
 
+NexaHR brings employee records, attendance, leave requests and payroll into one web application. The dashboard shows department headcounts, attendance by status, pending leave requests and the latest payroll total.
 
+**Built with** Next.js, React, TypeScript, MySQL, mysql2, Zod and Recharts.
 
-## Getting started
+## Key workflows
 
-To make it easy for you to get started with GitLab, here's a list of recommended next steps.
+| Workflow | Implementation | Source |
+| --- | --- | --- |
+| Correct attendance | A unique key on employee ID and work date keeps one daily record. Saving a correction updates that row and logs the change. | [Attendance API](app/api/attendance/route.ts) · [Schema](database/schema.sql) |
+| Generate payroll | One MySQL transaction saves a draft payroll run and all its payslips. A failed payslip insert rolls back the run. | [Payroll API](app/api/payroll/route.ts) |
+| Review headcount | A SQL left join and `COUNT(e.id)` keep departments with zero employees visible. A separate query groups attendance by status over a 30-day window. | [Dashboard queries](app/api/dashboard/route.ts) · [Charts](components/pages/DashboardPage.tsx) |
+| Find employees | Search by name, email or employee code and filter by employment status. | [Employee API](app/api/employees/route.ts) |
+| Review leave | Record leave dates and track pending, approved and rejected requests. | [Leave API](app/api/leaves/route.ts) |
 
-Already a pro? Just edit this README.md and make it your own. Want to make it easy? [Use the template at the bottom](#editing-this-readme)!
+## How a payroll run works
 
-## Add your files
-
-* [Create](https://docs.gitlab.com/user/project/repository/web_editor/#create-a-file) or [upload](https://docs.gitlab.com/user/project/repository/web_editor/#upload-a-file) files
-* [Add files using the command line](https://docs.gitlab.com/topics/git/add_files/#add-files-to-a-git-repository) or push an existing Git repository with the following command:
-
+```mermaid
+flowchart TD
+    A[Validate the pay period, date and deduction rate] --> B[Start a MySQL transaction]
+    B --> C[Load eligible employees]
+    C --> D{Any eligible employees?}
+    D -->|No| E[Roll back]
+    D -->|Yes| F[Insert the draft run and individual payslips]
+    F -->|Insert fails| E
+    F -->|All inserts succeed| G[Commit the run]
+    G --> H[Record an audit entry and create a notification]
 ```
-cd existing_repo
-git remote add origin https://gitlab.com/hr-management-portal/hrm-system.git
-git branch -M main
-git push -uf origin main
-```
 
-## Integrate with your tools
+Employees who are active, on probation or on leave qualify for payroll. The API calculates each deduction from the base salary and rounds it to two decimal places. The [validation rules](lib/hrm-modules-validation.ts) accept rates from 0% to 50% and default to 5%.
 
-* [Set up project integrations](https://gitlab.com/hr-management-portal/hrm-system/-/settings/integrations)
+## Run locally
 
-## Collaborate with your team
+Use Node.js 20.9 or later, npm and MySQL 8. Use a separate development instance with sample data. The [schema script](database/schema.sql) creates a database named `hrm_system`, defines 14 tables and inserts starter records.
 
-* [Invite team members and collaborators](https://docs.gitlab.com/user/project/members/)
-* [Create a new merge request](https://docs.gitlab.com/user/project/merge_requests/creating_merge_requests/)
-* [Automatically close issues from merge requests](https://docs.gitlab.com/user/project/issues/managing_issues/#closing-issues-automatically)
-* [Enable merge request approvals](https://docs.gitlab.com/user/project/merge_requests/approvals/)
-* [Set auto-merge](https://docs.gitlab.com/user/project/merge_requests/auto_merge/)
+1. Clone the repository and install its dependencies.
 
-## Test and Deploy
+   ```sh
+   git clone https://github.com/abhishekkumar009988/hrm-system.git
+   cd hrm-system
+   npm ci
+   ```
 
-Use the built-in continuous integration in GitLab.
+2. Run `database/schema.sql` in MySQL Workbench or run the following command from the project root in Bash. Replace `setup_user` with a local account that can create the database and tables.
 
-* [Get started with GitLab CI/CD](https://docs.gitlab.com/ci/quick_start/)
-* [Analyze your code for known vulnerabilities with Static Application Security Testing (SAST)](https://docs.gitlab.com/user/application_security/sast/)
-* [Deploy to Kubernetes, Amazon EC2, or Amazon ECS using Auto Deploy](https://docs.gitlab.com/topics/autodevops/requirements/)
-* [Use pull-based deployments for improved Kubernetes management](https://docs.gitlab.com/user/clusters/agent/)
-* [Set up protected environments](https://docs.gitlab.com/ci/environments/protected_environments/)
+   ```sh
+   mysql -u setup_user -p < database/schema.sql
+   ```
 
-***
+3. Create `.env.local` in the project root. Replace the placeholders with credentials for a local account that can read and write the development database. Keep this file private. See the [connection settings](lib/db.ts).
 
-# Editing this README
+   ```dotenv
+   MYSQL_HOST=127.0.0.1
+   MYSQL_PORT=3306
+   MYSQL_DATABASE=hrm_system
+   MYSQL_USER=your_local_user
+   MYSQL_PASSWORD=your_local_password
+   ```
 
-When you're ready to make this README your own, just edit this file and use the handy template below (or feel free to structure it however you want - this is just a starting point!). Thanks to [makeareadme.com](https://www.makeareadme.com/) for this template.
+4. Start the development server.
 
-## Suggestions for a good README
+   ```sh
+   npm run dev
+   ```
 
-Every project is different, so consider which of these sections apply to yours. The sections used in the template are suggestions for most open source projects. Also keep in mind that while a README can be too long and detailed, too long is better than too short. If you think your README is too long, consider utilizing another form of documentation rather than cutting out information.
+5. Open [NexaHR](http://localhost:3000) and the [database health check](http://localhost:3000/api/health). Use the port printed in the terminal if it differs. A successful connection returns HTTP 200 with `connected` set to `true`. For HTTP 503, check the MySQL service, credentials and database name, then restart Next.js after any environment changes.
 
-## Name
-Choose a self-explaining name for your project.
+## Try it with the starter data
 
-## Description
-Let people know what your project can do specifically. Provide context and add a link to any reference visitors might be unfamiliar with. A list of Features or a Background subsection can also be added here. If there are alternatives to your project, this is a good place to list differentiating factors.
+- Create a department without employees. Check that the dashboard lists it with a headcount of zero.
+- Record attendance for employee `EMP-1001`, then correct the status for the same date. Check that only one row remains for that employee and day.
+- Create a draft payroll run for a new period. Compare each payslip's gross pay, deductions and net pay. Check that the gross amounts add up to the run total.
 
-## Badges
-On some READMEs, you may see small images that convey metadata, such as whether or not all the tests are passing for the project. You can use Shields to add some to your README. Many services also have instructions for adding a badge.
+## Development checks
 
-## Visuals
-Depending on what you are making, it can be a good idea to include screenshots or even a video (you'll frequently see GIFs rather than actual videos). Tools like ttygif can help, but check out Asciinema for a more sophisticated method.
-
-## Installation
-Within a particular ecosystem, there may be a common way of installing things, such as using Yarn, NuGet, or Homebrew. However, consider the possibility that whoever is reading your README is a novice and would like more guidance. Listing specific steps helps remove ambiguity and gets people to using your project as quickly as possible. If it only runs in a specific context like a particular programming language version or operating system or has dependencies that have to be installed manually, also add a Requirements subsection.
-
-## Usage
-Use examples liberally, and show the expected output if you can. It's helpful to have inline the smallest example of usage that you can demonstrate, while providing links to more sophisticated examples if they are too long to reasonably include in the README.
-
-## Support
-Tell people where they can go to for help. It can be any combination of an issue tracker, a chat room, an email address, etc.
-
-## Roadmap
-If you have ideas for releases in the future, it is a good idea to list them in the README.
-
-## Contributing
-State if you are open to contributions and what your requirements are for accepting them.
-
-For people who want to make changes to your project, it's helpful to have some documentation on how to get started. Perhaps there is a script that they should run or some environment variables that they need to set. Make these steps explicit. These instructions could also be useful to your future self.
-
-You can also document commands to lint the code or run tests. These steps help to ensure high code quality and reduce the likelihood that the changes inadvertently break something. Having instructions for running tests is especially helpful if it requires external setup, such as starting a Selenium server for testing in a browser.
-
-## Authors and acknowledgment
-Show your appreciation to those who have contributed to the project.
-
-## License
-For open source projects, say how it is licensed.
-
-## Project status
-If you have run out of energy or time for your project, put a note at the top of the README saying that development has slowed down or stopped completely. Someone may choose to fork your project or volunteer to step in as a maintainer or owner, allowing your project to keep going. You can also make an explicit request for maintainers.
+Run `npm run lint` to check the source and `npm run build` to compile the application. The build downloads Google Fonts. Run `npm start` after a successful build to preview the compiled app locally.
