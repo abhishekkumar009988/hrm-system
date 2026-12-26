@@ -96,6 +96,29 @@ try {
   verify("DELETE succeeds after recovery", (await call(route, "DELETE")).status, 200);
   verify("deletion logged against same ID", await events(), ["upsert", "upsert", "update", "delete"]);
   verify("deleted row absent", await status(), undefined);
+  // Submit competing corrections for one employee and day. Arrival order is
+  // deliberately unspecified, so assert identity and history, not the winner.
+  const attempts = 12;
+  const responses = await Promise.all(
+    Array.from({ length: attempts }, (_, i) => write(i % 2 ? "late" : "present", 4))
+  );
+  verify("all concurrent submissions succeeded",
+    responses.filter(r => r.status === 201).length, attempts);
+
+  const [dailyRows] = await db.execute(
+    "SELECT id FROM attendance_logs WHERE employee_id = ? AND work_date = ?",
+    [4, info.today]
+  );
+  verify("concurrent submissions leave one daily record", dailyRows.length, 1);
+  const sharedId = Number(dailyRows[0].id);
+  verify("all concurrent responses identify that same record",
+    responses.every(r => Number(r.body.id) === sharedId), true);
+  const [history] = await db.execute(
+    "SELECT action FROM audit_logs WHERE entity_type = 'attendance' AND entity_id = ?",
+    [String(sharedId)]
+  );
+  verify("each successful submission has its own audit entry",
+    history.map(row => row.action), Array(attempts).fill("upsert"));
   console.log(passed, "checks passed");
 } finally {
   if (app && app.exitCode === null) {
